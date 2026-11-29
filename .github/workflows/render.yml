@@ -1,0 +1,88 @@
+name: render-village
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BLENDER_V: "5.2.2"
+  WIDTH: ${{ github.event.inputs.width || '540' }}
+  SAMPLES: ${{ github.event.inputs.samples || '24' }}
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: blender.tar.xz
+          key: blender-${{ env.BLENDER_V }}-tar
+
+      - name: Install Blender
+        run: |
+          set -e
+          if [ ! -f blender.tar.xz ]; then
+            curl -sL -o blender.tar.xz "https://download.blender.org/release/Blender${BLENDER_V%.*}/blender-${BLENDER_V}-linux-x64.tar.xz"
+          fi
+          tar xf blender.tar.xz
+          mv blender-${BLENDER_V}-linux-x64 blender
+          ./blender/blender --version | head -1
+
+      - name: Render chunk ${{ matrix.chunk }}
+        env:
+          BNC: "3"
+          VOL: "1"
+        run: |
+          ./blender/blender -b -P make_video.py -- frames "$SAMPLES" "$WIDTH" "chunk:${{ matrix.chunk }}/20" noencode 2>&1 | grep -E "joined|SHOTS|FRAME|Error" | tail -5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.chunk }}
+          path: frames/*.png
+          compression-level: 0
+          retention-days: 3
+
+  merge:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: allframes
+
+      - name: Collect frames
+        run: |
+          mkdir -p frames
+          find allframes -name 'k_*.png' -exec cp {} frames/ \;
+          echo "frames on disk: $(ls frames | wc -l)"
+
+      - name: Encode
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 encode.py frames village_silent.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: village_silent.mp4
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest village_silent.mp4 --title "village_silent" --notes "auto render"
