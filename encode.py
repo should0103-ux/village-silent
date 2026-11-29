@@ -2,7 +2,8 @@
 # usage: python3 encode.py <frames_dir> <out.mp4> [captions.ass]
 import sys, os, subprocess
 src, dst = sys.argv[1], sys.argv[2]
-ass = sys.argv[3] if len(sys.argv) > 3 else None
+fps = sys.argv[3] if len(sys.argv) > 3 else "24"
+ass = sys.argv[4] if len(sys.argv) > 4 else None
 W, H = 1080, 1920
 fc = (f"[0:v]scale={W}:{H}:flags=lanczos,format=rgb24,split=3[a][b][c];"
       "[c]gblur=sigma=1.6[soft];"
@@ -15,7 +16,7 @@ maps = "[v]"
 if ass and os.path.exists(ass):
     fc += f";[v]ass={os.path.abspath(ass)}[v2]"
     maps = "[v2]"
-cmd = ["ffmpeg", "-y", "-framerate", "30", "-i", os.path.join(src, "k_%04d.png"),
+cmd = ["ffmpeg", "-y", "-framerate", fps, "-i", os.path.join(src, "k_%04d.png"),
        "-filter_complex", fc, "-map", maps, "-c:v", "libx264", "-pix_fmt", "yuv420p",
        "-crf", "17", "-preset", "slow", "-movflags", "+faststart", dst]
 print(" ".join(cmd)); subprocess.run(cmd, check=True)

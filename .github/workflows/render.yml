@@ -2,14 +2,21 @@ name: render-village
 
 on:
   workflow_dispatch:
+    inputs:
+      width:
+        description: "render width px"
+        default: "480"
+      samples:
+        description: "cycles samples"
+        default: "14"
 
 permissions:
   contents: write
 
 env:
   BLENDER_V: "5.2.5"
-  WIDTH: ${{ github.event.inputs.width || '540' }}
-  SAMPLES: ${{ github.event.inputs.samples || '18' }}
+  WIDTH: ${{ github.event.inputs.width || '480' }}
+  SAMPLES: ${{ github.event.inputs.samples || '14' }}
   FPS: "24"
   DUR: "20"
 
@@ -79,7 +86,7 @@ jobs:
       - name: Encode
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          python3 encode.py frames village_silent.mp4
+          python3 encode.py frames village_silent.mp4 $FPS
       - uses: actions/upload-artifact@v4
         with:
           name: video
