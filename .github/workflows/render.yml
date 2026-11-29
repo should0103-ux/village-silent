@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download Blender once
-        run: bash install_blender.sh
+        run: bash install_blender.sh download-only
       - uses: actions/upload-artifact@v4
         with:
           name: blender
@@ -42,10 +42,7 @@ jobs:
         with:
           name: blender
       - name: Unpack Blender
-        run: |
-          tar xf blender.tar.xz
-          mv blender-${BLENDER_V}-linux-x64 blender
-          ./blender/blender --version | head -1
+        run: bash install_blender.sh
       - name: Render chunk ${{ matrix.chunk }}
         env:
           BNC: "3"
