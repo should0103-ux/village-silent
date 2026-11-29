@@ -9,7 +9,9 @@ permissions:
 env:
   BLENDER_V: "5.2.5"
   WIDTH: ${{ github.event.inputs.width || '540' }}
-  SAMPLES: ${{ github.event.inputs.samples || '24' }}
+  SAMPLES: ${{ github.event.inputs.samples || '18' }}
+  FPS: "24"
+  DUR: "20"
 
 jobs:
   setup:
@@ -33,7 +35,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        chunk: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+        chunk: [0,1,2,3]
     steps:
       - uses: actions/checkout@v4
       - name: Blender runtime libs
@@ -47,9 +49,11 @@ jobs:
         env:
           BNC: "3"
           VOL: "1"
+          FPS: ${{ env.FPS }}
+          DUR: ${{ env.DUR }}
         run: |
           set -o pipefail
-          ./blender/blender -b -P make_video.py -- frames "$SAMPLES" "$WIDTH" "chunk:${{ matrix.chunk }}/20" noencode 2>&1 | tee render.log | grep -E "joined|SHOTS|FRAME|Error|Traceback" | tail -6
+          ./blender/blender -b -P make_video.py -- frames "$SAMPLES" "$WIDTH" "chunk:${{ matrix.chunk }}/4" noencode 2>&1 | tee render.log | grep -E "joined|SHOTS|FRAME|Error|Traceback" | tail -6
           n=$(ls frames/*.png 2>/dev/null | wc -l); echo "chunk frames: $n"; test "$n" -gt 0
       - uses: actions/upload-artifact@v4
         with:

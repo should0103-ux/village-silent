@@ -14,7 +14,7 @@ SMP   = int(argv[1]) if len(argv) > 1 else 64
 WID   = int(argv[2]) if len(argv) > 2 else 720
 SPEC  = argv[3] if len(argv) > 3 else "all"
 NOENC = "noencode" in argv
-FPS   = 30
+FPS   = int(os.environ.get("FPS", "30"))
 HERE  = os.path.dirname(os.path.abspath(__file__))
 rnd   = random.Random(20261130)
 VOL = os.environ.get("VOL", "1") == "1"      # volumetric fog on/off
@@ -356,7 +356,13 @@ SHOTS = [
     dict(t=(24.0, 33.0), p0=V((-1.2, -3.0, 4.6)), p1=V((-3.0, -9.5, 2.2)),
          q0=V((4.0, 60.0, 26.0)), q1=V((0.0, 10.0, 4.0)), lens=28.0, f=2.4, dof=4.0),
 ]
+DUR_ENV = float(os.environ.get("DUR", "0") or 0)
 DUR = SHOTS[-1]["t"][1]
+if DUR_ENV > 0:
+    k = DUR_ENV / DUR
+    for _s in SHOTS:
+        _s["t"] = (_s["t"][0] * k, _s["t"][1] * k)
+    DUR = DUR_ENV
 NF = int(round(DUR * FPS))
 sc.frame_start = 1; sc.frame_end = NF
 
