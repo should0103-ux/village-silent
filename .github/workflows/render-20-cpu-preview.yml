@@ -24,10 +24,10 @@ permissions:
 
 env:
   BLENDER_V: "5.2.5"
-  WIDTH: ${{ inputs.width || '480' }}
-  SAMPLES: ${{ inputs.samples || '14' }}
+  WIDTH: ${{ github.event.inputs.width || '480' }}
+  SAMPLES: ${{ github.event.inputs.samples || '14' }}
   FPS: "24"
-  DUR: ${{ inputs.duration || '30' }}
+  DUR: ${{ github.event.inputs.duration || '30' }}
 
 jobs:
   setup:
@@ -107,7 +107,7 @@ jobs:
           mkdir -p frames
           find allframes -name 'k_*.jpg' -exec cp {} frames/ \;
           actual=$(find frames -name 'k_*.jpg' | wc -l)
-          expected=$(python3 -c "print(round(float('$DUR') * int('$FPS')))" )
+          expected=$(python3 -c "print(round(float('$DUR') * int('$FPS')))")
           echo "Frames received: $actual / $expected"
           test "$actual" -eq "$expected"
       - name: Encode final vertical MP4
