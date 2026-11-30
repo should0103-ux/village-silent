@@ -1,6 +1,9 @@
 name: Blender CPU Render Farm - 20 workers
 
 on:
+  push:
+    paths:
+      - '.github/workflows/render-20-cpu-preview.yml'
   workflow_dispatch:
     inputs:
       duration:
