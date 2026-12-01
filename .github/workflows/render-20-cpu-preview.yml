@@ -3,23 +3,18 @@ name: Blender CPU Render Farm - 20 workers
 on:
   push:
     paths:
-      - '.github/workflows/render-20-cpu-preview.yml'
+      - '.trigger'
   workflow_dispatch:
     inputs:
-      duration:
-        description: "Preview duration in seconds"
-        required: true
-        default: "30"
-        type: string
       width:
         description: "Render width in pixels (vertical 9:16)"
         required: true
-        default: "480"
+        default: "540"
         type: string
       samples:
         description: "Cycles samples"
         required: true
-        default: "14"
+        default: "16"
         type: string
 
 permissions:
@@ -27,10 +22,10 @@ permissions:
 
 env:
   BLENDER_V: "5.2.5"
-  WIDTH: ${{ github.event.inputs.width || '480' }}
-  SAMPLES: ${{ github.event.inputs.samples || '14' }}
-  FPS: "24"
-  DUR: ${{ github.event.inputs.duration || '30' }}
+  WIDTH: ${{ github.event.inputs.width || '540' }}
+  SAMPLES: ${{ github.event.inputs.samples || '16' }}
+  FPS: "30"
+  NFRAMES: "1001"
 
 jobs:
   setup:
@@ -69,7 +64,6 @@ jobs:
           BNC: "3"
           VOL: "1"
           FPS: ${{ env.FPS }}
-          DUR: ${{ env.DUR }}
         run: |
           set -o pipefail
           ./blender/blender -b -P make_video.py -- frames "$SAMPLES" "$WIDTH" "chunk:${{ matrix.chunk }}/20" noencode 2>&1 | tee render.log | grep -E "joined|SHOTS|FRAME|Error|Traceback" | tail -8
@@ -110,16 +104,15 @@ jobs:
           mkdir -p frames
           find allframes -name 'k_*.jpg' -exec cp {} frames/ \;
           actual=$(find frames -name 'k_*.jpg' | wc -l)
-          expected=$(python3 -c "print(round(float('$DUR') * int('$FPS')))")
+          expected=$NFRAMES
           echo "Frames received: $actual / $expected"
           test "$actual" -eq "$expected"
-      - name: Encode final vertical MP4
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          python3 encode.py frames village_silent_30s.mp4 "$FPS"
+      - name: Pack frames
+        run: tar cf frames.tar frames
       - uses: actions/upload-artifact@v4
         with:
-          name: final-blender-preview-mp4
-          path: village_silent_30s.mp4
-          retention-days: 7
+          name: all-frames
+          path: frames.tar
+          compression-level: 0
+          retention-days: 3
           if-no-files-found: error
