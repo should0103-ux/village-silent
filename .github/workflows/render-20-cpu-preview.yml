@@ -1,0 +1,125 @@
+name: Blender CPU Render Farm - 20 workers
+
+on:
+  push:
+    paths:
+      - '.github/workflows/render-20-cpu-preview.yml'
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "Preview duration in seconds"
+        required: true
+        default: "30"
+        type: string
+      width:
+        description: "Render width in pixels (vertical 9:16)"
+        required: true
+        default: "480"
+        type: string
+      samples:
+        description: "Cycles samples"
+        required: true
+        default: "14"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  BLENDER_V: "5.2.5"
+  WIDTH: ${{ github.event.inputs.width || '480' }}
+  SAMPLES: ${{ github.event.inputs.samples || '14' }}
+  FPS: "24"
+  DUR: ${{ github.event.inputs.duration || '30' }}
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Blender once
+        run: bash install_blender.sh download-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blender-runtime
+          path: blender.tar.xz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  render:
+    needs: setup
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender runtime libraries and JPEG converter
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxkbcommon0 libsm6 libxi6 libxrender1 libxxf86vm1 libxfixes3 libgl1 libegl1 libgomp1 python3-pil
+      - uses: actions/download-artifact@v4
+        with:
+          name: blender-runtime
+      - name: Unpack Blender
+        run: bash install_blender.sh
+      - name: Render assigned frames
+        env:
+          BNC: "3"
+          VOL: "1"
+          FPS: ${{ env.FPS }}
+          DUR: ${{ env.DUR }}
+        run: |
+          set -o pipefail
+          ./blender/blender -b -P make_video.py -- frames "$SAMPLES" "$WIDTH" "chunk:${{ matrix.chunk }}/20" noencode 2>&1 | tee render.log | grep -E "joined|SHOTS|FRAME|Error|Traceback" | tail -8
+          count=$(find frames -name 'k_*.png' | wc -l)
+          echo "PNG frames rendered by worker: $count"
+          test "$count" -gt 0
+      - name: Convert PNG frames to compact JPEG artifacts
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          files = sorted(Path('frames').glob('k_*.png'))
+          for path in files:
+              with Image.open(path) as image:
+                  image.convert('RGB').save(path.with_suffix('.jpg'), 'JPEG', quality=88, optimize=True)
+              path.unlink()
+          print(f'Converted {len(files)} frames to JPEG')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.chunk }}
+          path: frames/*.jpg
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  merge:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: allframes
+      - name: Collect and verify all frames
+        run: |
+          mkdir -p frames
+          find allframes -name 'k_*.jpg' -exec cp {} frames/ \;
+          actual=$(find frames -name 'k_*.jpg' | wc -l)
+          expected=$(python3 -c "print(round(float('$DUR') * int('$FPS')))")
+          echo "Frames received: $actual / $expected"
+          test "$actual" -eq "$expected"
+      - name: Encode final vertical MP4
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 encode.py frames village_silent_30s.mp4 "$FPS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-blender-preview-mp4
+          path: village_silent_30s.mp4
+          retention-days: 7
+          if-no-files-found: error
